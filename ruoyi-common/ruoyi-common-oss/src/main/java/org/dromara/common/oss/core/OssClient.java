@@ -189,9 +189,10 @@ public class OssClient {
         }
         try {
             // 创建异步请求体（length如果为空会报错）
+            // 设置超时时间为 300 秒（5 分钟），避免大文件或慢网络导致 "subscription has been cancelled" 错误
             BlockingInputStreamAsyncRequestBody body = BlockingInputStreamAsyncRequestBody.builder()
                 .contentLength(length)
-                .subscribeTimeout(Duration.ofSeconds(120))
+                .subscribeTimeout(Duration.ofSeconds(300))
                 .build();
 
             // 使用 transferManager 进行上传

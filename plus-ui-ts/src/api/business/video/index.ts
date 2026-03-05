@@ -107,3 +107,38 @@ export const exportVideo = (query?: VideoQuery) => {
     responseType: 'blob'
   });
 };
+
+/**
+ * 上传视频文件
+ * @param file 视频文件
+ */
+export const uploadVideo = (file: File) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  return request({
+    url: '/business/video/upload',
+    method: 'post',
+    data: formData,
+    headers: {
+      'Content-Type': 'multipart/form-data'
+    },
+    timeout: 300000 // 5分钟超时
+  });
+};
+
+/**
+ * 上传视频封面
+ * @param file 封面图片文件
+ */
+export const uploadCover = (file: File): AxiosPromise<string> => {
+  const formData = new FormData();
+  formData.append('file', file);
+  return request({
+    url: '/business/video/uploadCover',
+    method: 'post',
+    data: formData,
+    headers: {
+      'Content-Type': 'multipart/form-data'
+    }
+  });
+};

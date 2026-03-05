@@ -21,6 +21,9 @@ import org.dromara.business.domain.vo.VideoVo;
 import org.dromara.business.domain.bo.VideoBo;
 import org.dromara.business.service.IVideoService;
 import org.dromara.common.mybatis.core.page.TableDataInfo;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
+import org.dromara.business.domain.vo.VideoUploadVo;
 
 /**
  * 视频运营
@@ -147,5 +150,27 @@ public class VideoController extends BaseController {
             return R.fail("视频文件不存在");
         }
         return R.ok(video.getVideoUrl());
+    }
+
+    /**
+     * 上传视频文件
+     */
+    @SaCheckPermission("business:video:upload")
+    @Log(title = "视频上传", businessType = BusinessType.INSERT)
+    @RepeatSubmit()
+    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public R<VideoUploadVo> upload(@RequestPart("file") MultipartFile file) {
+        return R.ok(videoService.uploadVideo(file));
+    }
+
+    /**
+     * 上传视频封面
+     */
+    @SaCheckPermission("business:video:upload")
+    @Log(title = "封面上传", businessType = BusinessType.INSERT)
+    @RepeatSubmit()
+    @PostMapping(value = "/uploadCover", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public R<String> uploadCover(@RequestPart("file") MultipartFile file) {
+        return R.ok(videoService.uploadCover(file));
     }
 }

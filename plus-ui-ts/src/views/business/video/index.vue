@@ -131,10 +131,58 @@
           <el-input v-model="form.videoTitle" placeholder="请输入视频标题" />
         </el-form-item>
         <el-form-item label="视频封面" prop="videoCover">
-          <el-input v-model="form.videoCover" placeholder="请输入视频封面URL" />
+          <el-upload
+            ref="coverUploadRef"
+            :auto-upload="false"
+            :limit="1"
+            :on-change="handleCoverChange"
+            :before-upload="beforeCoverUpload"
+            :on-remove="handleCoverRemove"
+            accept="image/jpeg,image/jpg,image/png,image/gif,image/webp"
+            list-type="picture-card"
+          >
+            <el-icon><Plus /></el-icon>
+          </el-upload>
+          <div class="el-upload__tip">支持 JPG、PNG、GIF、WEBP 格式，大小不超过 10MB</div>
+          <el-input
+            v-model="form.videoCover"
+            placeholder="或直接输入封面URL（可选）"
+            style="margin-top: 10px"
+            clearable
+          />
         </el-form-item>
         <el-form-item label="视频URL" prop="videoUrl">
-          <el-input v-model="form.videoUrl" placeholder="请输入视频URL" />
+          <el-upload
+            ref="videoUploadRef"
+            :auto-upload="false"
+            :limit="1"
+            :on-change="handleVideoChange"
+            :before-upload="beforeVideoUpload"
+            :on-remove="handleVideoRemove"
+            accept="video/mp4,video/avi,video/mov,video/wmv,video/flv,video/mkv"
+          >
+            <template #trigger>
+              <el-button type="primary" :loading="uploading">选择视频文件</el-button>
+            </template>
+          </el-upload>
+          <div class="el-upload__tip">支持 MP4、AVI、MOV、WMV、FLV、MKV 格式，大小不超过 500MB</div>
+          <el-progress
+            v-if="uploadProgress > 0 && uploadProgress < 100"
+            :percentage="uploadProgress"
+            style="margin-top: 10px"
+          />
+          <el-input
+            v-model="form.videoUrl"
+            placeholder="或直接输入视频URL（可选）"
+            style="margin-top: 10px"
+            clearable
+          />
+          <video
+            v-if="form.videoUrl"
+            :src="form.videoUrl"
+            controls
+            style="width: 100%; max-height: 300px; margin-top: 10px"
+          />
         </el-form-item>
         <el-form-item label="视频类型" prop="videoType">
           <el-select v-model="form.videoType" placeholder="请选择视频类型">
@@ -208,8 +256,9 @@
 </template>
 
 <script setup name="Video" lang="ts">
-import { listVideo, getVideo, delVideo, addVideo, updateVideo, onlineVideo, offlineVideo, downloadVideo } from '@/api/business/video';
+import { listVideo, getVideo, delVideo, addVideo, updateVideo, onlineVideo, offlineVideo, downloadVideo, uploadVideo, uploadCover } from '@/api/business/video';
 import { VideoVO, VideoQuery, VideoForm } from '@/api/business/video/types';
+import { Plus } from '@element-plus/icons-vue';
 
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 
@@ -222,8 +271,16 @@ const single = ref(true);
 const multiple = ref(true);
 const total = ref(0);
 
+// 上传相关状态
+const uploading = ref(false);
+const uploadProgress = ref(0);
+let videoFile: File | null = null;
+let coverFile: File | null = null;
+
 const queryFormRef = ref<ElFormInstance>();
 const videoFormRef = ref<ElFormInstance>();
+const videoUploadRef = ref();
+const coverUploadRef = ref();
 
 const dialog = reactive<DialogOption>({
   visible: false,
@@ -268,10 +325,7 @@ const data = reactive<PageData<VideoForm, VideoQuery>>({
   },
   rules: {
     videoTitle: [{ required: true, message: '视频标题不能为空', trigger: 'blur' }],
-    videoCover: [{ required: true, message: '视频封面不能为空', trigger: 'blur' }],
-    videoUrl: [{ required: true, message: '视频URL不能为空', trigger: 'blur' }],
-    videoType: [{ required: true, message: '视频类型不能为空', trigger: 'change' }],
-    videoDuration: [{ required: true, message: '视频时长不能为空', trigger: 'blur' }]
+    videoType: [{ required: true, message: '视频类型不能为空', trigger: 'change' }]
   }
 });
 
@@ -296,6 +350,13 @@ const cancel = () => {
 const reset = () => {
   form.value = { ...initFormData };
   videoFormRef.value?.resetFields();
+  // 清理上传状态
+  videoFile = null;
+  coverFile = null;
+  uploadProgress.value = 0;
+  uploading.value = false;
+  videoUploadRef.value?.clearFiles();
+  coverUploadRef.value?.clearFiles();
 };
 
 /** 搜索按钮操作 */
@@ -341,24 +402,142 @@ const handleUpdate = async (row?: VideoVO) => {
   dialog.title = '修改视频';
 };
 
+/** 视频文件选择 */
+const handleVideoChange = (file: any) => {
+  videoFile = file.raw;
+};
+
+/** 视频文件移除 */
+const handleVideoRemove = () => {
+  videoFile = null;
+  form.value.videoUrl = undefined;
+};
+
+/** 视频上传前校验 */
+const beforeVideoUpload = (file: File) => {
+  const isVideo = /^video\/(mp4|avi|mov|wmv|flv|mkv)$/.test(file.type);
+  const isLt500M = file.size / 1024 / 1024 < 500;
+
+  if (!isVideo) {
+    proxy?.$modal.msgError('只能上传视频文件！');
+    return false;
+  }
+  if (!isLt500M) {
+    proxy?.$modal.msgError('视频大小不能超过 500MB！');
+    return false;
+  }
+  return true;
+};
+
+/** 封面文件选择 */
+const handleCoverChange = (file: any) => {
+  coverFile = file.raw;
+};
+
+/** 封面文件移除 */
+const handleCoverRemove = () => {
+  coverFile = null;
+  form.value.videoCover = undefined;
+};
+
+/** 封面上传前校验 */
+const beforeCoverUpload = (file: File) => {
+  const isImage = /^image\/(jpeg|jpg|png|gif|webp)$/.test(file.type);
+  const isLt10M = file.size / 1024 / 1024 < 10;
+
+  if (!isImage) {
+    proxy?.$modal.msgError('只能上传图片文件！');
+    return false;
+  }
+  if (!isLt10M) {
+    proxy?.$modal.msgError('图片大小不能超过 10MB！');
+    return false;
+  }
+  return true;
+};
+
 /** 提交按钮 */
 const submitForm = () => {
   videoFormRef.value?.validate(async (valid: boolean) => {
     if (valid) {
       buttonLoading.value = true;
-      if (form.value.id) {
-        await updateVideo(form.value).finally(() => (buttonLoading.value = false));
-        proxy?.$modal.msgSuccess('修改成功');
-      } else {
-        await addVideo(form.value).finally(() => (buttonLoading.value = false));
-        proxy?.$modal.msgSuccess('新增成功');
+      uploading.value = true;
+      uploadProgress.value = 0;
+
+      try {
+        // 1. 上传封面（如果有选择文件）
+        if (coverFile) {
+          uploadProgress.value = 10;
+          const coverRes = await uploadCover(coverFile);
+
+          // 【核心修复：直接从 msg 字段获取图片 URL】
+          form.value.videoCover = coverRes.msg;
+
+          uploadProgress.value = 30;
+        }
+
+        // 2. 上传视频（如果有选择文件）
+        if (videoFile) {
+          uploadProgress.value = 40;
+          const videoRes: any = await uploadVideo(videoFile);
+
+          // 【防御性修复：如果视频接口也把 URL 放在 msg 里，这样写最安全】
+          // 先尝试拿标准 data 对象里的数据，如果没有，就看看是不是跟封面一样放在了 msg 里
+          const resData = videoRes.data || videoRes;
+          form.value.videoUrl = resData.videoUrl || resData.url || videoRes.msg;
+
+          if (resData.videoDuration) {
+            form.value.videoDuration = resData.videoDuration;
+          }
+          uploadProgress.value = 80;
+        }
+
+        // 3. 验证必填字段
+        if (!form.value.videoCover) {
+          proxy?.$modal.msgError('请上传视频封面或输入封面URL');
+          uploadProgress.value = 0;
+          uploading.value = false;
+          buttonLoading.value = false;
+          return;
+        }
+        if (!form.value.videoUrl) {
+          proxy?.$modal.msgError('请上传视频文件或输入视频URL');
+          uploadProgress.value = 0;
+          uploading.value = false;
+          buttonLoading.value = false;
+          return;
+        }
+
+        uploadProgress.value = 90;
+
+        // 4. 提交表单数据
+        if (form.value.id) {
+          await updateVideo(form.value);
+          proxy?.$modal.msgSuccess('修改成功');
+        } else {
+          await addVideo(form.value);
+          proxy?.$modal.msgSuccess('新增成功');
+        }
+
+        uploadProgress.value = 100;
+        dialog.visible = false;
+        await getList();
+
+        // 清理上传状态
+        videoFile = null;
+        coverFile = null;
+        uploadProgress.value = 0;
+        videoUploadRef.value?.clearFiles();
+        coverUploadRef.value?.clearFiles();
+      } catch (error: any) {
+        proxy?.$modal.msgError(error.message || '操作失败');
+      } finally {
+        buttonLoading.value = false;
+        uploading.value = false;
       }
-      dialog.visible = false;
-      await getList();
     }
   });
 };
-
 /** 删除按钮操作 */
 const handleDelete = async (row?: VideoVO) => {
   const _ids = row?.id || ids.value;
